@@ -230,6 +230,18 @@ async function loadCxTimes(fetchFn, url) {
 // --- Putting it together -----------------------------------------------------
 const SPORT_ORDER = ['Soccer', 'Football', 'Basketball', 'Baseball', 'Hockey', 'F1', 'Tennis', 'Golf', 'Combat', 'Cycling'];
 
+// Groups games by sport (in SPORT_ORDER), each sport's games by start time,
+// all-day events first. Returns [[sport, items], ...].
+export function groupBySport(items) {
+  const t = (i) => (i.start ? i.start.getTime() : -1);
+  const rank = (s) => { const i = SPORT_ORDER.indexOf(s); return i < 0 ? SPORT_ORDER.length : i; };
+  const groups = new Map();
+  for (const item of items) groups.set(item.sport, [...(groups.get(item.sport) ?? []), item]);
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || String(a).localeCompare(String(b)))
+    .map(([sport, list]) => [sport, list.sort((a, b) => t(a) - t(b))]);
+}
+
 export function sortItems(items) {
   const t = (i) => (i.start ? i.start.getTime() : -1);
   return [...items].sort((a, b) => (t(a) - t(b)) || (SPORT_ORDER.indexOf(a.sport) - SPORT_ORDER.indexOf(b.sport)));

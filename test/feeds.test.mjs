@@ -1,7 +1,7 @@
 // Run with: node --test test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLeague, parseSportFeed, parseCycling, loadToday, findRivalry, loadTeams, cyclocrossToday } from '../feeds.js';
+import { parseLeague, parseSportFeed, parseCycling, loadToday, findRivalry, loadTeams, cyclocrossToday, groupBySport } from '../feeds.js';
 import { LEAGUES, DEFAULT_TEAMS } from '../sources.js';
 
 const today = new Date(2026, 10, 22, 9, 0); // Sun Nov 22 2026, local time
@@ -302,4 +302,18 @@ test('cyclocross start times are read from a race page and shown on the card', a
   assert.equal(listed.start.toISOString(), '2026-11-22T12:45:00.000Z'); // from the hand-kept list
   const [plain] = cyclocrossToday(new Date(2026, 11, 13, 12)); // Glasgow: no schedule yet
   assert.equal(plain.allDay, true);
+});
+
+test('groupBySport: sports in a fixed order, each sport by start time', () => {
+  const at = (h) => new Date(2026, 11, 14, h);
+  const items = [
+    { id: 1, sport: 'Basketball', start: at(19) },
+    { id: 2, sport: 'Soccer', start: at(15) },
+    { id: 3, sport: 'Basketball', start: at(12) },
+    { id: 4, sport: 'Cycling', start: null },
+    { id: 5, sport: 'Soccer', start: at(9) },
+  ];
+  const groups = groupBySport(items);
+  assert.deepEqual(groups.map(([s]) => s), ['Soccer', 'Basketball', 'Cycling']);
+  assert.deepEqual(groups.map(([, l]) => l.map((i) => i.id)), [[5, 2], [3, 1], [4]]);
 });
