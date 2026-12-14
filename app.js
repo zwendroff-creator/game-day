@@ -1,4 +1,4 @@
-import { loadToday, loadTeams, loadUpcoming } from './feeds.js';
+import { loadToday, loadTeams, loadUpcoming, groupBySport } from './feeds.js';
 import { DEFAULT_TEAMS, PICKER_LEAGUES, LEAGUES, FOLLOWABLE_SPORTS, DEFAULT_LEAGUES } from './sources.js';
 import { VAPID_PUBLIC_KEY } from './push-config.js';
 
@@ -103,14 +103,17 @@ let view = 'all';
 try { const v = localStorage.getItem(VIEW_KEY); if (v === 'highlights' || v === 'upcoming') view = v; } catch {}
 let lastData = null;
 
-// All games: Top games ranked by importance (see ranking.js), then the rest by time.
+// All games: Top games ranked by importance (see ranking.js), then every other
+// game grouped by sport, each sport in start-time order.
+const SPORT_NAME = { Combat: 'Combat sports' };
+function bySportSections(items) {
+  return groupBySport(items).map(([sport, list]) =>
+    section(`${ICON[sport] ?? ''} ${SPORT_NAME[sport] ?? sport}`.trim(), list, '')).join('');
+}
 function allGamesView({ ranked }) {
   if (!ranked.length) return '<p class="empty">No games found for today.</p>';
-  if (ranked.length < 8) return section('Ranked by importance', ranked, '');
-  // Top 5 by importance, then everything else by start time (all-day events first).
-  const t = (i) => (i.start ? i.start.getTime() : -1);
-  const more = ranked.slice(5).sort((a, b) => t(a) - t(b));
-  return section('Top games', ranked.slice(0, 5), '') + section('More today', more, '');
+  if (ranked.length < 8) return bySportSections(ranked);
+  return section('Top games', ranked.slice(0, 5), '') + bySportSections(ranked.slice(5));
 }
 
 function highlightsView({ mine, big, league, other }) {
@@ -184,7 +187,7 @@ function upcomingView() {
       <p class="legend"><i class="dot mine"></i> Your team <i class="dot big"></i> Big game <i class="dot follow"></i> Sports &amp; leagues you follow</p>
     </div>
     <h2 class="dayhead">${esc(longDayFmt.format(sel.day))}</h2>
-    ${showAllDay ? section(`All ${sel.all.length} games, most important first`, sel.ranked, 'No games.') : highlights}
+    ${showAllDay ? (sel.ranked.length ? bySportSections(sel.ranked) : '<p class="empty">No games.</p>') : highlights}
     ${sel.all.length ? `<button class="link" id="toggle-all">${showAllDay ? 'Show just the highlights' : `Show all ${sel.all.length} games this day`}</button>` : ''}`;
 }
 
