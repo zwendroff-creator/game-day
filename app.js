@@ -49,6 +49,33 @@ function getHidden() {
 function setHidden(list) {
   try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)); } catch {}
 }
+// Games he picked to follow, by day: { 'YYYY-MM-DD': [game ids] }. Past days are dropped.
+const PICKS_KEY = 'picks.v1';
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function getPicks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PICKS_KEY));
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      const today = isoDay(new Date());
+      return Object.fromEntries(Object.entries(saved).filter(([day, ids]) => day >= today && Array.isArray(ids) && ids.length));
+    }
+  } catch {}
+  return {};
+}
+function setPicks(picks) {
+  try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
+}
+// Each game carries the day it was listed on (all-day events have no start time).
+const itemDay = (item) => item.day ?? (item.start ? isoDay(item.start) : isoDay(new Date()));
+const tagDay = (items, iso) => { for (const i of items) i.day ??= iso; };
+const isPicked = (item, picks = getPicks()) => (picks[itemDay(item)] ?? []).includes(item.id);
+function togglePick(id, day) {
+  const picks = getPicks();
+  const ids = new Set(picks[day] ?? []);
+  if (ids.has(id)) ids.delete(id); else ids.add(id);
+  if (ids.size) picks[day] = [...ids]; else delete picks[day];
+  setPicks(picks);
+}
 const sameTeam = (a, b) => a.group === b.group && String(a.id) === String(b.id);
 
 // --- Rendering ---------------------------------------------------------------
@@ -78,10 +105,13 @@ function card(item) {
   const done = item.state === 'post';
   const hot = item.close === 'live' ? '<span class="pill hot">🔥 Close game</span>'
     : item.close === 'finish' ? '<span class="pill hot finish">Close finish</span>' : '';
+  const picked = isPicked(item);
+  const pick = item.id ? `<button class="pick ${picked ? 'on' : ''}" data-pick="${esc(item.id)}" data-day="${esc(itemDay(item))}"
+    aria-pressed="${picked}" aria-label="${picked ? 'Remove from my picks' : 'Add to my picks'}: ${esc(item.title)}">${picked ? '★' : '☆'}</button>` : '';
   const status = live ? `<span class="pill live">● ${esc(item.statusText || 'Live')}</span>`
     : done ? `<span class="pill done">${esc(item.statusText || 'Final')}</span>` : '';
   return `
-    <article class="card ${done ? 'is-done' : ''} ${item.section === 'mine' ? 'is-mine' : ''} ${item.close === 'live' ? 'is-hot' : ''}">
+    <article class="card ${picked ? 'is-picked' : ''} ${done ? 'is-done' : ''} ${item.section === 'mine' ? 'is-mine' : ''} ${item.close === 'live' ? 'is-hot' : ''}">
       <div class="when"><span class="time">${esc(when)}</span>${leagueBadge(item)}</div>
       <div class="body">
         <div class="meta">${item.section === 'mine' ? '<span class="pill mine">★ Your team</span> ' : ''}${esc(item.subtitle)}${item.tag ? ` <span class="pill tag">${esc(item.tag)}</span>` : ''} ${hot} ${status}</div>
@@ -89,6 +119,7 @@ function card(item) {
         ${item.score ? `<div class="score">${esc(item.score)}</div>` : ''}
         <div class="watch">${(item.watch ?? []).map((w) => `<span class="chip">📺 ${esc(w)}</span>`).join('')}</div>
       </div>
+      ${pick}
     </article>`;
 }
 
@@ -100,7 +131,7 @@ function section(title, items, empty) {
 // --- Two views: every game today, or just the highlights ----------------------
 const VIEW_KEY = 'view.v1';
 let view = 'all';
-try { const v = localStorage.getItem(VIEW_KEY); if (v === 'highlights' || v === 'upcoming') view = v; } catch {}
+try { const v = localStorage.getItem(VIEW_KEY); if (['highlights', 'upcoming', 'picks'].includes(v)) view = v; } catch {}
 let lastData = null;
 
 // All games: Top games ranked by importance (see ranking.js), then every other
@@ -129,6 +160,31 @@ function highlightsView({ mine, big, league, other }) {
     (!big.length && !league.length && !other.length ? '<p class="empty">Nothing else on today from what you follow.</p>' : '');
 }
 
+// My picks: the games he starred for today, in start-time order, then any he
+// starred on later days in Upcoming.
+const byStart = (a, b) => (a.start ?? 0) - (b.start ?? 0);
+function picksView() {
+  const picks = getPicks();
+  const today = isoDay(new Date());
+  const todays = (lastData?.all ?? []).filter((i) => isPicked(i, picks)).sort(byStart);
+  const laterDays = Object.keys(picks).filter((d) => d > today).sort();
+  if (laterDays.length && !upcoming && !upcomingError) ensureUpcoming().then(() => { if (view === 'picks') renderView(); });
+  const later = laterDays.map((iso) => {
+    const day = upcoming?.find((d) => d.iso === iso);
+    const items = (day?.all ?? []).filter((i) => isPicked(i, picks)).sort(byStart);
+    return items.length ? section(longDayFmt.format(day.day), items, '') : '';
+  }).join('');
+  const intro = todays.length ? '' : '<p class="empty">Tap the ☆ on any game to add it here. Your picks for today show up in this tab, in start-time order.</p>';
+  return (todays.length ? section('Today', todays, '') : intro) +
+    (later ? `<h2 class="dayhead">Coming up</h2>${later}` : '') +
+    (todays.length ? `<button class="link" id="clear-picks">Clear today's picks</button>` : '');
+}
+function updatePickCount() {
+  const n = (lastData?.all ?? []).filter((i) => isPicked(i)).length;
+  const tab = document.querySelector('[data-view="picks"]');
+  if (tab) tab.innerHTML = `My picks${n ? ` <span class="badge">${n}</span>` : ''}`;
+}
+
 // --- Upcoming: a 4-week calendar; tap a day to see its games ------------------
 let upcoming = null;        // [{ day, iso, all, mine, big, league, other, ranked }]
 let upcomingLoadedAt = 0;
@@ -142,6 +198,7 @@ async function ensureUpcoming(force = false) {
   if (!force && upcoming && Date.now() - upcomingLoadedAt < 60 * 60_000) return;
   try {
     upcoming = await loadUpcoming({ follows: getFollows(), leagues: getLeagues(), hidden: getHidden() });
+    for (const d of upcoming) for (const k of ['all', 'mine', 'big', 'league', 'other', 'ranked']) tagDay(d[k] ?? [], d.iso);
     upcomingLoadedAt = Date.now();
     upcomingError = false;
   } catch (err) {
@@ -192,6 +249,11 @@ function upcomingView() {
 }
 
 $('#list').addEventListener('click', (e) => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick) { togglePick(pick.dataset.pick, pick.dataset.day); renderView(); return; }
+  if (e.target.closest('#clear-picks')) {
+    const picks = getPicks(); delete picks[isoDay(new Date())]; setPicks(picks); renderView(); return;
+  }
   const day = e.target.closest('.day[data-iso]');
   if (day) { selectedIso = day.dataset.iso; showAllDay = false; renderView(); return; }
   if (e.target.closest('#toggle-all')) { showAllDay = !showAllDay; renderView(); }
@@ -199,6 +261,7 @@ $('#list').addEventListener('click', (e) => {
 
 function renderView() {
   for (const btn of document.querySelectorAll('[data-view]')) btn.setAttribute('aria-selected', String(btn.dataset.view === view));
+  updatePickCount();
   if (view === 'upcoming') {
     $('#list').innerHTML = upcomingView();
     if (!upcoming && !upcomingError) ensureUpcoming().then(() => { if (view === 'upcoming') renderView(); });
@@ -206,17 +269,22 @@ function renderView() {
   }
   if (!lastData) return;
   const { failed, quiet } = lastData;
+  if (view === 'picks') { $('#list').innerHTML = picksView(); return; }
   $('#list').innerHTML = (view === 'all' ? allGamesView(lastData) : highlightsView(lastData)) +
     (quiet.length ? `<p class="note">Nothing on today in ${esc(quiet.join(', '))}.</p>` : '') +
     (failed.length ? `<p class="note">Couldn't load: ${esc(failed.join(', '))}. Tap ↻ to try again.</p>` : '');
 }
 
-// Older cached copies of index.html have no tabs, so add them if missing.
+// Older cached copies of index.html have no tabs (or no My picks tab), so add them if missing.
 if (!document.querySelector('.tabs')) {
   $('#list').insertAdjacentHTML('beforebegin', `<nav class="tabs" role="tablist" aria-label="View">
     <button role="tab" data-view="all" aria-selected="true">All games</button>
+    <button role="tab" data-view="picks" aria-selected="false">My picks</button>
     <button role="tab" data-view="highlights" aria-selected="false">Highlights</button>
     <button role="tab" data-view="upcoming" aria-selected="false">Upcoming</button></nav>`);
+}
+if (!document.querySelector('[data-view="picks"]')) {
+  document.querySelector('[data-view="all"]').insertAdjacentHTML('afterend', '<button role="tab" data-view="picks" aria-selected="false">My picks</button>');
 }
 document.querySelector('.tabs').onclick = (e) => {
   const btn = e.target.closest('[data-view]');
@@ -235,6 +303,7 @@ async function render() {
   $('#refresh').disabled = true;
   try {
     lastData = await loadToday({ today, follows: getFollows(), leagues: getLeagues(), hidden: getHidden() });
+    for (const k of ['all', 'mine', 'big', 'league', 'other', 'ranked']) tagDay(lastData[k] ?? [], isoDay(today));
     if (view === 'upcoming') await ensureUpcoming(true);
     else upcoming = null; // re-sort with current follows next time it opens
     renderView();
