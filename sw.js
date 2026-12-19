@@ -1,6 +1,6 @@
 // Always loads the newest app, and shows the last loaded games when offline.
-const SHELL = 'gameday-shell-v20';
-const DATA = 'gameday-data-v20';
+const SHELL = 'gameday-shell-v21';
+const DATA = 'gameday-data-v21';
 const FILES = ['./', './index.html', './styles.css', './app.js', './feeds.js', './sources.js', './cyclocross.js', './ranking.js', './push-config.js', './manifest.json',
   './icons/icon-192.png', './icons/apple-touch-icon.png'];
 

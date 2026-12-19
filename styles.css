@@ -70,7 +70,7 @@ select { width: 100%; font-size: 16px; padding: 10px; border-radius: 10px; borde
 .primary { display: block; width: 100%; border: 0; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; padding: 12px; border-radius: 12px; margin-top: 8px; cursor: pointer; }
 textarea { width: 100%; font: 12px ui-monospace, monospace; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px; }
 .tabs { position: sticky; top: env(safe-area-inset-top); z-index: 2; display: flex; gap: 4px; padding: 4px; margin: 8px 0 0; background: var(--line); border-radius: 12px; }
-.tabs button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 600; padding: 8px; border-radius: 9px; cursor: pointer; }
+.tabs button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 600; padding: 8px 2px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
 .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
 section h2 .count { font-weight: 500; opacity: .7; margin-left: 4px; }
 .card.is-mine { box-shadow: inset 3px 0 0 var(--accent), 0 1px 2px rgb(0 0 0 / .06); }
@@ -105,3 +105,8 @@ section h2 .count { font-weight: 500; opacity: .7; margin-left: 4px; }
 .toggle.hide:has(input:checked) { border-color: var(--live); }
 .toggle.hide:has(input:checked) span { text-decoration: line-through; color: var(--muted); }
 .logo img { width: 28px; height: 28px; object-fit: contain; display: block; }
+
+.pick { flex: none; align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: 24px; line-height: 1; width: 40px; height: 40px; margin: -6px -8px 0 0; border-radius: 10px; cursor: pointer; }
+.pick.on { color: #f59e0b; }
+.card.is-picked { box-shadow: inset 0 0 0 2px #f59e0b, 0 1px 2px rgb(0 0 0 / .06); }
+.tabs .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 2px; border-radius: 999px; background: #f59e0b; color: #fff; font-size: 12px; line-height: 18px; }
